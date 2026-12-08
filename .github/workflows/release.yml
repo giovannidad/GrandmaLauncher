@@ -35,7 +35,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
         if: steps.check.outputs.enabled == 'true'
       - name: Build signed APK
         if: steps.check.outputs.enabled == 'true'
