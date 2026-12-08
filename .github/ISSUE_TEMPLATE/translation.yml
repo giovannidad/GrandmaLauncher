@@ -1,0 +1,16 @@
+name: Translation
+description: Add or fix a language
+labels: [i18n]
+body:
+  - type: input
+    id: language
+    attributes:
+      label: Language
+      placeholder: "Portuguese (pt)"
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: Which strings are wrong or missing? You can also open a PR directly, see CONTRIBUTING.md → Adding a language.

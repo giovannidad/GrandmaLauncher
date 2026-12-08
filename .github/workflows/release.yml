@@ -1,0 +1,54 @@
+name: Release
+
+# Builds a signed APK when a tag vX.Y.Z is pushed and attaches it to the GitHub release.
+# Requires repository secrets:
+#   GRANDMA_KEYSTORE_BASE64  (base64 of the release keystore)
+#   GRANDMA_STORE_PASSWORD, GRANDMA_KEY_ALIAS, GRANDMA_KEY_PASSWORD
+# Without them the job stops: releases must always be signed with the same key,
+# otherwise users cannot update.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check signing secrets
+        env:
+          KEYSTORE: ${{ secrets.GRANDMA_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then
+            echo "::error::Signing secrets are not configured; build and upload the release manually (see CONTRIBUTING.md)."
+            exit 1
+          fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build signed APK
+        env:
+          GRANDMA_STORE_FILE: ${{ runner.temp }}/release.keystore
+          GRANDMA_STORE_PASSWORD: ${{ secrets.GRANDMA_STORE_PASSWORD }}
+          GRANDMA_KEY_ALIAS: ${{ secrets.GRANDMA_KEY_ALIAS }}
+          GRANDMA_KEY_PASSWORD: ${{ secrets.GRANDMA_KEY_PASSWORD }}
+        run: |
+          echo "${{ secrets.GRANDMA_KEYSTORE_BASE64 }}" | base64 -d > "$GRANDMA_STORE_FILE"
+          ./gradlew --no-daemon assembleRelease
+          VERSION="${GITHUB_REF_NAME#v}"
+          cp app/build/outputs/apk/release/app-release.apk "GrandmaLauncher-$VERSION.apk"
+          sha256sum "GrandmaLauncher-$VERSION.apk" > "GrandmaLauncher-$VERSION.apk.sha256"
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" "GrandmaLauncher-$VERSION.apk" \
+            --title "GrandmaLauncher $VERSION" --notes "See CHANGELOG.md. SHA-256: $(cut -d' ' -f1 GrandmaLauncher-$VERSION.apk.sha256)" \
+            || gh release upload "$GITHUB_REF_NAME" "GrandmaLauncher-$VERSION.apk" --clobber
