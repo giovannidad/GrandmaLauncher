@@ -18,6 +18,8 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -55,6 +57,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -121,7 +124,8 @@ fun HomeScreen(
 @Composable
 private fun Header(weather: Weather?) {
     val c = LocalLauncherColors.current
-    val locale = LocalConfiguration.current.locales[0]
+    val configuration = LocalConfiguration.current
+    val locale = configuration.locales[0]
     val now = rememberNow()
     val battery = rememberBattery()
 
@@ -131,66 +135,103 @@ private fun Header(weather: Weather?) {
     }
     val timeText = remember(now) { TIME_FORMAT.format(now) }
 
+    // Riduce tutta l'intestazione sugli schermi stretti o bassi rispetto al riferimento (392 x 780 dp).
+    // In più ogni testo si adatta allo spazio rimasto: nulla va mai a capo.
+    val k = minOf(configuration.screenWidthDp / 392f, configuration.screenHeightDp / 780f).coerceIn(0.6f, 1f)
+    val maxWeatherWidth = (configuration.screenWidthDp * 0.46f).dp
+
     Column(
         Modifier
             .fillMaxWidth()
             .background(c.surface)
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(horizontal = (20 * k).dp, vertical = (12 * k).dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                timeText, color = c.onSurface, fontSize = tsCapped(68f), fontWeight = FontWeight.Bold,
-                lineHeight = tsCapped(72f), modifier = Modifier.weight(1f),
+            OneLineText(
+                timeText, color = c.onSurface, maxSize = tsCapped(68f * k), fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
             )
-            if (weather != null) WeatherBox(weather)
+            if (weather != null) {
+                Spacer(Modifier.width((8 * k).dp))
+                WeatherBox(weather, k, Modifier.widthIn(max = maxWeatherWidth))
+            }
         }
-        Text(dateText, color = c.onSurface, fontSize = tsCapped(26f), fontWeight = FontWeight.SemiBold, lineHeight = tsCapped(32f))
-        Spacer(Modifier.height(6.dp))
-        BatteryRow(battery)
+        OneLineText(
+            dateText, color = c.onSurface, maxSize = tsCapped(26f * k), fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height((6 * k).dp))
+        BatteryRow(battery, k)
     }
     Box(Modifier.fillMaxWidth().height(c.borderWidth).background(c.border))
 }
 
+/** Testo su una sola riga: parte da [maxSize] e si rimpicciolisce finché sta nello spazio disponibile. */
+@Composable
+private fun OneLineText(
+    text: String,
+    color: Color,
+    maxSize: TextUnit,
+    fontWeight: FontWeight,
+    modifier: Modifier = Modifier,
+) {
+    BasicText(
+        text,
+        modifier = modifier,
+        style = TextStyle(color = color, fontWeight = fontWeight, lineHeight = 1.15.em),
+        maxLines = 1,
+        softWrap = false,
+        autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = maxSize, stepSize = 0.5.sp),
+    )
+}
+
 /** Icona del tempo, temperatura attuale e, sotto, minima e massima della giornata. */
 @Composable
-private fun WeatherBox(w: Weather) {
+private fun WeatherBox(w: Weather, k: Float, modifier: Modifier = Modifier) {
     val c = LocalLauncherColors.current
     val a11y = stringResource(R.string.weather_a11y, w.current, w.min, w.max)
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = a11y },
+        modifier = modifier.semantics(mergeDescendants = true) { contentDescription = a11y },
     ) {
-        Image(painterResource(w.iconRes), null, modifier = Modifier.size(64.dp))
-        Spacer(Modifier.width(6.dp))
-        Column(horizontalAlignment = Alignment.End) {
-            Text("${w.current}°", color = c.onSurface, fontSize = tsCapped(40f), fontWeight = FontWeight.Bold, lineHeight = tsCapped(44f))
+        Image(painterResource(w.iconRes), null, modifier = Modifier.size((60 * k).dp))
+        Spacer(Modifier.width((6 * k).dp))
+        // IntrinsicSize.Max: la colonna è larga quanto la riga più lunga (minima e massima).
+        Column(Modifier.width(IntrinsicSize.Max), horizontalAlignment = Alignment.End) {
             Text(
-                "↓${w.min}°  ↑${w.max}°", color = c.secondaryText, fontSize = tsCapped(19f),
-                fontWeight = FontWeight.SemiBold, lineHeight = tsCapped(23f),
+                "${w.current}°", color = c.onSurface, fontSize = tsCapped(40f * k), fontWeight = FontWeight.Bold,
+                lineHeight = tsCapped(44f * k), maxLines = 1, softWrap = false,
+            )
+            Text(
+                "↓${w.min}° ↑${w.max}°", color = c.secondaryText, fontSize = tsCapped(19f * k),
+                fontWeight = FontWeight.SemiBold, lineHeight = tsCapped(23f * k), maxLines = 1, softWrap = false,
             )
         }
     }
 }
 
 @Composable
-private fun BatteryRow(b: BatteryState) {
+private fun BatteryRow(b: BatteryState, k: Float) {
     val c = LocalLauncherColors.current
     val low = b.percent in 0..20 && !b.charging
     val color = if (low) c.danger else c.onSurface
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         BatteryIcon(b.percent, color, if (low) c.danger else c.dot)
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width((10 * k).dp))
         Text(
             if (b.percent >= 0) "${b.percent}%" else "—",
-            color = color, fontSize = tsCapped(26f), fontWeight = FontWeight.Bold,
+            color = color, fontSize = tsCapped(26f * k), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
         )
         if (b.charging) {
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width((8 * k).dp))
             Image(
                 painterResource(R.drawable.ic_bolt), null,
-                colorFilter = ColorFilter.tint(c.dot), modifier = Modifier.size(30.dp),
+                colorFilter = ColorFilter.tint(c.dot), modifier = Modifier.size((30 * k).dp),
             )
-            Text(stringResource(R.string.battery_charging), color = c.onSurface, fontSize = tsCapped(22f))
+            OneLineText(
+                stringResource(R.string.battery_charging), color = c.onSurface, maxSize = tsCapped(22f * k),
+                fontWeight = FontWeight.Normal, modifier = Modifier.weight(1f),
+            )
         }
     }
 }
@@ -270,7 +311,7 @@ private fun HomeTile(
                 style = TextStyle(color = fg, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, lineHeight = 1.2.em),
                 maxLines = if (singleWord) 1 else 2,
                 overflow = TextOverflow.Ellipsis,
-                autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = maxSize, stepSize = 1.sp),
+                autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = maxSize, stepSize = 1.sp),
             )
         }
         if (hasNotifications) {

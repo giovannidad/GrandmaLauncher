@@ -15,6 +15,7 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.os.Build
+import android.util.Log
 import it.grandmalauncher.data.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -79,7 +80,8 @@ object Updater {
             .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
             .setPersisted(true)
             .build()
-        js.schedule(job)
+        // Il launcher non deve mai chiudersi perché il sistema rifiuta il lavoro pianificato.
+        runCatching { js.schedule(job) }.onFailure { Log.w("Updater", "Cannot schedule update check", it) }
     }
 
     /** Se all'avvio c'è un aggiornamento già scaricato, lo ripropone. */
